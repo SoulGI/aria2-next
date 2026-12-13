@@ -29,7 +29,11 @@ public:
   void reset();
 
 private:
+  // Long enough that one burst does not hide a slow download, short enough to
+  // act well before --timeout gives up on a connection.
   static constexpr auto window = std::chrono::seconds(10);
+  // A new connection shows its speed within a few seconds; measuring during
+  // the handshakes would count them as slowness.
   static constexpr auto settle = std::chrono::seconds(10);
   static constexpr auto settleCap = std::chrono::seconds(120);
   // Delay before measuring again after `reconnects` in a row.

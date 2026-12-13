@@ -52,7 +52,7 @@ TEST_CASE("the window averages its whole length")
 {
   SlowSpeedWatch watch;
   auto now = Clock::time_point{};
-  // Nine seconds at 2 KiB/s and one at the floor average 316 KiB/s: under.
+  // Nine seconds at 2 KiB/s and one at 1 MiB/s average 309 KiB/s: under.
   CHECK_FALSE(run(watch, now, 1024, 18).has_value());
   const auto fired = run(watch, now, 1 << 20, 3);
   REQUIRE(fired.has_value());
@@ -102,7 +102,7 @@ TEST_CASE("a state the rate says nothing about starts the window over")
   auto now = Clock::time_point{};
   CHECK_FALSE(run(watch, now, 1024, 18).has_value()); // 9 s measured
   watch.forgetWindow();                               // the download paused
-  CHECK_FALSE(run(watch, now, 1024, 19).has_value()); // 9.5 s: no window yet
+  CHECK_FALSE(run(watch, now, 1024, 19).has_value()); // 9.5 s: no window
   CHECK(run(watch, now, 1024, 2).has_value());        // 10 s
 }
 
