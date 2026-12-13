@@ -2313,7 +2313,10 @@ void HttpTask::reconnectSlow(Clock::time_point now, int64_t tickBytes)
 {
   const auto floor = options().integer("reconnect-speed-limit");
   if (!options().flag("reconnect-on-low-speed") || floor <= 0) {
-    return; // the watch keeps no state while the option is off
+    // The option can be turned off while the download runs: a window kept
+    // from before would judge a rate over the whole pause.
+    lowSpeed_.forgetWindow();
+    return;
   }
   // A server that refuses another connection, or whose signed link expired,
   // would refuse the replacements: the connections that run are all there is.
