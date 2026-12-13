@@ -445,7 +445,7 @@ void HttpTask::reset()
   recycleAfter_ = {};
   recycleStrikes_ = 0;
   recycled_.reset();
-  lowSpeed_.reset();
+  lowSpeed_.forgetWindow();
   freshConnections_ = false;
   slots_.assign(static_cast<size_t>(std::max(1, configuredConnections())),
                 Slot{});
@@ -2307,11 +2307,14 @@ void HttpTask::recycleSlow(Clock::time_point now, int64_t tickBytes)
 // not by one flow: long-lived connections are shaped down, and a stale pooled
 // connection that the server already forgot delivers nothing. Dropping every
 // connection and requesting each range again with a fresh TCP and TLS
-// handshake wins the speed back (rayburst#235). The window and the back-off
-// between attempts live in SlowSpeedWatch.
+// handshake wins the speed back (rayburst#235). One window of
+// --reconnect-interval seconds decides, and the replacement connections get a
+// whole window of their own before they are judged.
 void HttpTask::reconnectSlow(Clock::time_point now, int64_t tickBytes)
 {
   const auto floor = options().integer("reconnect-speed-limit");
+  const auto seconds =
+      static_cast<int>(options().integer("reconnect-interval"));
   if (!options().flag("reconnect-on-low-speed") || floor <= 0) {
     // The option can be turned off while the download runs: a window kept
     // from before would judge a rate over the whole pause.
@@ -2337,11 +2340,11 @@ void HttpTask::reconnectSlow(Clock::time_point now, int64_t tickBytes)
     lowSpeed_.forgetWindow();
     return;
   }
-  if (!lowSpeed_.observe(now, tickBytes, floor)) {
+  if (!lowSpeed_.observe(now, tickBytes, floor, seconds)) {
     return;
   }
-  log::info("{}: {} connection(s) stayed below {} B/s; reconnecting",
-            gidText(gid()), receiving, floor);
+  log::info("{}: {} connection(s) stayed below {} B/s for {} s; reconnecting",
+            gidText(gid()), receiving, floor, seconds);
   for (const auto& entry : std::map(workers_)) {
     cancelWorker(entry.first);
   }
@@ -2350,7 +2353,7 @@ void HttpTask::reconnectSlow(Clock::time_point now, int64_t tickBytes)
   }
   freshConnections_ = true;
   recycled_.reset(); // every connection is new; there is none left to judge
-  lowSpeed_.reconnected(now);
+  lowSpeed_.forgetWindow();
 }
 
 void HttpTask::tick()

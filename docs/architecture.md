@@ -67,11 +67,12 @@ worker is one libcurl transfer that owns `[position, end)` of the file.
    cancelled. Identical bytes may be written twice; that is harmless. A
    worker that keeps delivering far below its siblings is replaced by a new
    connection. With `reconnect-on-low-speed`, a download whose connections
-   together stay under `reconnect-speed-limit` for ten seconds drops all of
-   them and requests its ranges again, one new connection each: long-lived
-   connections are what shaping slows down, so the handshakes often win the
-   speed back. The wait doubles after every reconnect that did not help, up
-   to two minutes, and starts over once a window meets the floor.
+   together stay under `reconnect-speed-limit` for one window of
+   `reconnect-interval` seconds drops all of them and requests its ranges
+   again, one new connection each: long-lived connections are what shaping
+   slows down, so the handshakes often win the speed back. The replacement
+   connections get a whole window of their own before they are judged, so a
+   download that stays slow reconnects every interval.
 5. Errors affect one worker. Connections to one server are shared by every
    download from it (`HostPool`). A 429/503 sets that server's limit to the
    connections then transferring from it, over all downloads, and honours
