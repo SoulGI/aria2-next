@@ -445,6 +445,8 @@ void HttpTask::reset()
   recycleAfter_ = {};
   recycleStrikes_ = 0;
   recycled_.reset();
+  lowSpeed_.reset();
+  freshConnections_ = false;
   slots_.assign(static_cast<size_t>(std::max(1, configuredConnections())),
                 Slot{});
   for (auto& source : sources_) {
@@ -468,6 +470,12 @@ void HttpTask::start()
     declared_ = expected;
   }
   limit_.setRate(options().integer("max-download-limit"));
+  if (options().flag("reconnect-on-low-speed") &&
+      options().integer("reconnect-speed-limit") <= 0) {
+    log::warn("{}: --reconnect-on-low-speed needs a --reconnect-speed-limit; "
+              "low-speed reconnection stays off",
+              gidText(gid()));
+  }
   scheduleTick();
 
   // A stored record resumes the file this task created before; a missing
@@ -834,6 +842,13 @@ void HttpTask::startWorker(int id, size_t slot, size_t sourceIndex,
     return;
   }
   auto* easy = worker->easy();
+  if (freshConnections_) {
+    // A reconnect that takes the pooled connection it tried to escape would
+    // stay slow: the request needs a new one, and must not leave its own
+    // behind for the next attempt.
+    curl_easy_setopt(easy, CURLOPT_FRESH_CONNECT, 1L);
+    curl_easy_setopt(easy, CURLOPT_FORBID_REUSE, 1L);
+  }
   worker->family = familyFor(source, avoid);
   if (worker->family) {
     source.families[worker->family == 6].forced = true;
@@ -2288,6 +2303,53 @@ void HttpTask::recycleSlow(Clock::time_point now, int64_t tickBytes)
   recycleAfter_ = now;
 }
 
+// A download that is slow over all its connections is limited by the route,
+// not by one flow: long-lived connections are shaped down, and a stale pooled
+// connection that the server already forgot delivers nothing. Dropping every
+// connection and requesting each range again with a fresh TCP and TLS
+// handshake wins the speed back (rayburst#235). The window and the back-off
+// between attempts live in SlowSpeedWatch.
+void HttpTask::reconnectSlow(Clock::time_point now, int64_t tickBytes)
+{
+  const auto floor = options().integer("reconnect-speed-limit");
+  if (!options().flag("reconnect-on-low-speed") || floor <= 0) {
+    return; // the watch keeps no state while the option is off
+  }
+  // A server that refuses another connection, or whose signed link expired,
+  // would refuse the replacements: the connections that run are all there is.
+  const auto connectable = std::any_of(
+      sources_.begin(), sources_.end(), [this](const Source& source) {
+        return !source.dead && !source.expired && !source.refusesMore &&
+               !linkExpired(source);
+      });
+  const auto receiving = std::count_if(
+      workers_.begin(), workers_.end(),
+      [](const auto& entry) { return entry.second->receiving; });
+  if (phase_ != Phase::Running || !parallel() || connectionTarget() <= 1 ||
+      receiving < 2 || !connectable || !limit_.unlimited() ||
+      !engine().http().downloadLimit().unlimited() ||
+      unflushed_ > writeBudget / 2) {
+    // One connection, a deliberate limit, or a write queue that holds the
+    // download back says nothing about the route.
+    lowSpeed_.forgetWindow();
+    return;
+  }
+  if (!lowSpeed_.observe(now, tickBytes, floor)) {
+    return;
+  }
+  log::info("{}: {} connection(s) stayed below {} B/s; reconnecting",
+            gidText(gid()), receiving, floor);
+  for (const auto& entry : std::map(workers_)) {
+    cancelWorker(entry.first);
+  }
+  for (auto& slot : slots_) {
+    slot.readyAt = {};
+  }
+  freshConnections_ = true;
+  recycled_.reset(); // every connection is new; there is none left to judge
+  lowSpeed_.reconnected(now);
+}
+
 void HttpTask::tick()
 {
   if (phase_ != Phase::Probing && phase_ != Phase::Opening &&
@@ -2327,6 +2389,7 @@ void HttpTask::tick()
     }
   }
   recycleSlow(now, tickBytes);
+  reconnectSlow(now, tickBytes);
   syncHost();
   engine().http().hosts().tick(now);
   shedConnections();

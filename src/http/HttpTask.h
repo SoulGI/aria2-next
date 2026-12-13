@@ -4,6 +4,7 @@
 #include "core/Task.h"
 #include "http/Metalink.h"
 #include "http/SegmentPlanner.h"
+#include "http/SlowSpeedWatch.h"
 
 #include <boost/asio/steady_timer.hpp>
 
@@ -183,6 +184,9 @@ private:
   // Cancels connections beyond the allowance; their ranges return to others.
   void shedConnections();
   void recycleSlow(Clock::time_point now, int64_t tickBytes);
+  // Drops every connection of a multi-connection download that stays below
+  // the configured speed floor, and opens new ones.
+  void reconnectSlow(Clock::time_point now, int64_t tickBytes);
   // Pre-signed links (rayburst#850): past their lifetime, after a refusal.
   bool linkExpired(const Source& source) const;
   std::string expiryText(const Source& source) const;
@@ -241,6 +245,10 @@ private:
     double speed = 0; // of the connection that was replaced
   };
   std::optional<Recycled> recycled_;
+  SlowSpeedWatch lowSpeed_;
+  // A download that had to reconnect for speed runs its next connections
+  // without a pooled one: a reused connection is the one it failed to escape.
+  bool freshConnections_ = false;
   RateLimit limit_;
   boost::asio::steady_timer ticker_;
   std::function<void()> stopped_;

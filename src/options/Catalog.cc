@@ -39,6 +39,8 @@ constexpr std::array catalog{
   OptionSpec{"max-tries", 'm', Integer, "5", TG, "http", "Consecutive failures without progress before the task fails (0: unlimited).", 0, INT32_MAX},
   OptionSpec{"retry-wait", 0, Integer, "0", TG, "http", "Seconds to wait before retrying (0: automatic back-off).", 0, 600},
   OptionSpec{"lowest-speed-limit", 0, Size, "0", TG, "http", "Retry a connection slower than this many bytes/s (0: off).", 0},
+  OptionSpec{"reconnect-on-low-speed", 0, Flag, "false", TG, "http", "Reconnect every connection when a multi-connection download stays below --reconnect-speed-limit."},
+  OptionSpec{"reconnect-speed-limit", 0, Size, "0", TG, "http", "Speed below which --reconnect-on-low-speed reconnects, in bytes/s (0: off).", 0},
   OptionSpec{"max-download-limit", 0, Size, "0", TLG, "http", "Download speed limit per task in bytes/s (0: unlimited).", 0},
   OptionSpec{"max-overall-download-limit", 0, Size, "0", Global, "http", "Total download speed limit in bytes/s (0: unlimited).", 0},
   OptionSpec{"user-agent", 'U', Text, "aria2-next", TG, "http", "User-Agent request header."},
