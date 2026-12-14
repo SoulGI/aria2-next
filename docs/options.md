@@ -40,9 +40,9 @@ configuration file, where no shell expands it.
 | `-m`, `--max-tries` | VALUE | `5` | Consecutive failures without progress before the task fails (0: unlimited). |
 | `--retry-wait` | VALUE | `0` | Seconds to wait before retrying (0: automatic back-off). |
 | `--lowest-speed-limit` | SIZE | `0` | Retry a connection slower than this many bytes/s (0: off). |
-| `--reconnect-on-low-speed` | flag | `false` | Reconnect every connection when a multi-connection download stays below --reconnect-speed-limit. |
-| `--reconnect-speed-limit` | SIZE | `0` | Speed below which --reconnect-on-low-speed reconnects, in bytes/s (0: off). |
-| `--reconnect-interval` | VALUE | `10` | Seconds one measurement window spans; the next window starts when the connections were replaced. |
+| `-r`, `--reconnect-on-low-speed` | flag | `false` | Reconnect every connection when a multi-connection download stays below --reconnect-speed-limit. |
+| `-L`, `--reconnect-speed-limit` | SIZE | `0` | Speed below which --reconnect-on-low-speed reconnects, in bytes/s (0: off). |
+| `-I`, `--reconnect-interval` | VALUE | `10` | Seconds one measurement window spans; the next window starts when the connections were replaced. |
 | `--max-download-limit` | SIZE | `0` | Download speed limit per task in bytes/s (0: unlimited). |
 | `--max-overall-download-limit` | SIZE | `0` | Total download speed limit in bytes/s (0: unlimited). |
 | `-U`, `--user-agent` | VALUE | `aria2-next` | User-Agent request header. |

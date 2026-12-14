@@ -99,6 +99,24 @@ TEST_CASE("the command line follows getopt_long conventions")
   CHECK_THROWS_AS(parseCommandLine({"--max-tries"}), Error);
 }
 
+TEST_CASE("the reconnect options have short forms")
+{
+  const auto line = parseCommandLine({"-r", "-L5M", "-I15", "http://a/b"});
+  CHECK(line.options ==
+        std::vector<std::pair<std::string, std::string>>{
+            {"reconnect-on-low-speed", "true"},
+            {"reconnect-speed-limit", "5M"},
+            {"reconnect-interval", "15"}});
+  CHECK(line.uris == std::vector<std::string>{"http://a/b"});
+  Options options;
+  for (const auto& [name, value] : line.options) {
+    options.set(name, value);
+  }
+  CHECK(options.flag("reconnect-on-low-speed"));
+  CHECK(options.integer("reconnect-speed-limit") == (5 << 20));
+  CHECK(options.integer("reconnect-interval") == 15);
+}
+
 TEST_CASE("config files report the failing line")
 {
   const auto pairs =
